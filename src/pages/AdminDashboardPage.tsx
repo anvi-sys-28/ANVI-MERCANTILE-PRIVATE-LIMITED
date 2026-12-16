@@ -55,16 +55,23 @@ interface AdminKPIs {
   };
 }
 
+const TRACKING_STAGES = [
+  'Order Confirmed', 'Goods Under Preparation', 'Packaging Completed', 'Ready for Dispatch',
+  'In Transit to Origin Port', 'Arrived at Origin Port', 'Export Customs Clearance',
+  'Customs Cleared at Origin', 'In International Transit', 'Arrived at Destination Port',
+  'Import Customs Clearance', 'Cargo Released from Terminal', 'Out for Delivery'
+];
+
 export default function AdminDashboardPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
-  const [email, setEmail] = useState('admin@anvimercantile.com');
-  const [password, setPassword] = useState('AdminPass123!');
+  const [email, setEmail] = useState('admin');
+  const [password, setPassword] = useState('admin123');
   const [loginError, setLoginError] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'mobile-users' | 'mobile-orders' | 'current-listed' | 'whatsapp' | 'kpi' | 'kyc' | 'payments' | 'disputes'
+    'dashboard' | 'mobile-users' | 'buyer-applications' | 'mobile-orders' | 'current-listed' | 'whatsapp' | 'kpi' | 'kyc' | 'payments' | 'disputes'
   >('dashboard');
 
   // Sidebar expand/collapse and accordion state
@@ -101,6 +108,13 @@ export default function AdminDashboardPage() {
   const [liveOrders, setLiveOrders] = useState<any[]>([]);
   const [isSyncingOrders, setIsSyncingOrders] = useState(false);
 
+  // Self-registered Buyer Applications (KYC verification queue)
+  const [buyerApplications, setBuyerApplications] = useState<any[]>([]);
+  const [buyerAppFilter, setBuyerAppFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL');
+  const [isSyncingBuyerApps, setIsSyncingBuyerApps] = useState(false);
+  const [expandedBuyerAppId, setExpandedBuyerAppId] = useState<string | null>(null);
+  const [buyerAppBusyId, setBuyerAppBusyId] = useState<string | null>(null);
+
   // Mobile App Users & Monitoring State (Admin-Provisioned Accounts - 100% Real-Time Live)
   const [mobileUsers, setMobileUsers] = useState<any[]>([]);
   const [mobileStats, setMobileStats] = useState<any>(null);
@@ -136,6 +150,7 @@ export default function AdminDashboardPage() {
 
   const [isSyncingMobile, setIsSyncingMobile] = useState(false);
   const apiBase = import.meta.env.VITE_API_URL || 'https://anvimerbackend-production-5218beeb.up.railway.app/api/v1';
+  const serverOrigin = apiBase.replace(/\/api(\/v1)?\/?$/, '');
 
   // WhatsApp auto-poll
   const checkWaStatus = async () => {
@@ -263,6 +278,77 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const loadBuyerApplications = async () => {
+    setIsSyncingBuyerApps(true);
+    try {
+      const token = localStorage.getItem('access_token');
+      const res = await fetch(`${apiBase}/admin/buyer-applications`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include',
+      });
+      if (res.ok) {
+        const json = await res.json();
+        setBuyerApplications(json.data || []);
+      }
+    } catch (e) {
+      console.warn('Backend buyer applications fetch error:', e);
+    } finally {
+      setIsSyncingBuyerApps(false);
+    }
+  };
+
+  const handleApproveBuyerApplication = async (app: any) => {
+    if (!window.confirm(`Approve buyer account "${app.companyName}" (${app.userId})? The buyer can then log in and place orders.`)) return;
+    setBuyerAppBusyId(app.id);
+    try {
+      const token = localStorage.getItem('access_token');
+      const res = await fetch(`${apiBase}/admin/buyer-applications/${encodeURIComponent(app.id)}/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        credentials: 'include',
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        setActionMessage(`Buyer account "${app.companyName}" (${app.userId}) approved and authorized.`);
+        await loadBuyerApplications();
+        loadMobileData();
+      } else {
+        alert(json?.message || 'Could not approve this buyer account.');
+      }
+    } catch (e) {
+      alert('Network error while approving buyer account.');
+    } finally {
+      setBuyerAppBusyId(null);
+    }
+  };
+
+  const handleRejectBuyerApplication = async (app: any) => {
+    const reason = window.prompt(`Reject buyer application "${app.companyName}" (${app.userId})?\nEnter reason for rejection:`) || '';
+    if (!reason.trim()) return;
+    setBuyerAppBusyId(app.id);
+    try {
+      const token = localStorage.getItem('access_token');
+      const res = await fetch(`${apiBase}/admin/buyer-applications/${encodeURIComponent(app.id)}/reject`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ reason: reason.trim() }),
+        credentials: 'include',
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        setActionMessage(`Buyer application "${app.companyName}" (${app.userId}) rejected.`);
+        await loadBuyerApplications();
+        loadMobileData();
+      } else {
+        alert(json?.message || 'Could not reject this buyer account.');
+      }
+    } catch (e) {
+      alert('Network error while rejecting buyer account.');
+    } finally {
+      setBuyerAppBusyId(null);
+    }
+  };
+
   const loadOrdersData = async () => {
     setIsSyncingOrders(true);
     try {
@@ -289,6 +375,20 @@ export default function AdminDashboardPage() {
       setActionMessage(`Order "${orderId}" marked as ${status}.`);
     } catch (e) {
       console.warn('Failed to update order status:', e);
+    }
+  };
+
+  const handleUpdateTrackingStage = async (orderId: string, stageIndex: number) => {
+    try {
+      await fetch(`${apiBase}/orders/${orderId}/status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stageIndex, stage: TRACKING_STAGES[stageIndex] }),
+      });
+      loadOrdersData();
+      setActionMessage(`Order "${orderId}" moved to stage ${stageIndex + 1}.`);
+    } catch (e) {
+      console.warn('Failed to update tracking stage:', e);
     }
   };
 
@@ -357,12 +457,18 @@ export default function AdminDashboardPage() {
   // Check existing token and sync live mobile users, orders, and farmer listings on mount
   useEffect(() => {
     loadMobileData();
+    loadBuyerApplications();
     loadOrdersData();
     loadFarmerListings();
     const token = localStorage.getItem('access_token');
     if (token) {
       fetchMe(token);
     }
+    const refreshTimer = setInterval(() => {
+      loadBuyerApplications();
+      loadOrdersData();
+    }, 20000);
+    return () => clearInterval(refreshTimer);
   }, []);
 
   const fetchMe = async (token: string) => {
@@ -475,6 +581,7 @@ export default function AdminDashboardPage() {
 
       // 5. Mobile App Users & Stats (Live sync from Railway backend)
       loadMobileData();
+      loadBuyerApplications();
       loadOrdersData();
     } catch (err) {
       console.error('Failed to load admin data', err);
@@ -752,10 +859,10 @@ export default function AdminDashboardPage() {
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold uppercase text-[#0b3a40] mb-1">
-                  Admin Email
+                  Admin ID
                 </label>
                 <input
-                  type="email"
+                  type="text"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -777,9 +884,9 @@ export default function AdminDashboardPage() {
               </div>
 
               <div className="p-2.5 bg-[#fbfaf8] border border-gray-100 rounded-lg text-[11px] text-gray-500 space-y-1">
-                <div className="font-semibold text-gray-700">Seed Admin Credentials:</div>
-                <div className="font-mono text-[10px] text-[#0f5c66]">admin@anvimercantile.com</div>
-                <div className="font-mono text-[10px] text-[#0f5c66]">AdminPass123!</div>
+                <div className="font-semibold text-gray-700">Seed Admin Credentials (ID / Password):</div>
+                <div className="font-mono text-[10px] text-[#0f5c66]">admin</div>
+                <div className="font-mono text-[10px] text-[#0f5c66]">admin123</div>
               </div>
 
               <button
@@ -947,7 +1054,30 @@ export default function AdminDashboardPage() {
                         </button>
                       </div>
 
-                      {/* Sub-item 4: Live Orders */}
+                      {/* Sub-item 4: Self-Registered Buyer Applications */}
+                      <div className="relative pl-7 py-0.5">
+                        <div className="absolute left-3.5 top-0 bottom-1/2 w-3 border-l-2 border-b-2 border-white/25 rounded-bl-lg" />
+                        <div className="absolute left-3.5 top-1/2 bottom-0 w-0 border-l-2 border-white/25" />
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('buyer-applications')}
+                          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-[11px] font-semibold transition-colors text-left cursor-pointer ${
+                            activeTab === 'buyer-applications'
+                              ? 'bg-[#1b4363] text-white font-bold border border-white/20'
+                              : 'text-slate-300 hover:text-white hover:bg-white/10'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <ShieldCheck className="w-3 h-3 text-emerald-400 shrink-0" />
+                            <span>4. Buyer Applications</span>
+                          </div>
+                          <span className="text-[9px] bg-white/15 px-1.5 py-0.2 rounded-full font-mono text-white">
+                            {buyerApplications.filter((a) => a.verificationStatus === 'PENDING' || a.status === 'PENDING_APPROVAL').length}
+                          </span>
+                        </button>
+                      </div>
+
+                      {/* Sub-item 5: Live Orders */}
                       <div className="relative pl-7 py-0.5">
                         <div className="absolute left-3.5 top-0 bottom-1/2 w-3 border-l-2 border-b-2 border-white/25 rounded-bl-lg" />
                         <button
@@ -961,7 +1091,7 @@ export default function AdminDashboardPage() {
                         >
                           <div className="flex items-center gap-2">
                             <Package className="w-3 h-3 text-blue-400 shrink-0" />
-                            <span>4. Live Orders</span>
+                            <span>5. Live Orders</span>
                           </div>
                           <span className="text-[9px] bg-white/15 px-1.5 py-0.2 rounded-full font-mono text-white">
                             {liveOrders.length}
@@ -1138,6 +1268,7 @@ export default function AdminDashboardPage() {
                     {activeTab === 'dashboard' && 'Dashboard'}
                     {activeTab === 'current-listed' && 'Current Listed'}
                     {activeTab === 'mobile-users' && 'Manage Accounts'}
+                    {activeTab === 'buyer-applications' && 'Buyer Applications'}
                     {activeTab === 'mobile-orders' && 'Live Orders'}
                     {activeTab === 'whatsapp' && 'WhatsApp'}
                     {activeTab === 'kpi' && 'Platform KPI'}
@@ -1155,6 +1286,7 @@ export default function AdminDashboardPage() {
                   <button
                     onClick={() => {
                       loadMobileData();
+                      loadBuyerApplications();
                       loadOrdersData();
                       loadFarmerListings();
                       const token = localStorage.getItem('access_token');
@@ -1517,7 +1649,7 @@ export default function AdminDashboardPage() {
                       Mobile App Accounts &amp; Client Access Control
                     </h3>
                     <p className="text-xs text-gray-500 max-w-2xl">
-                      In order to maintain strict wholesale B2B exclusivity, importers cannot register themselves in the mobile app. All buyer accounts are provisioned exclusively by Anvi Mercantile Administrator here.
+                      Buyers can self-register in the Buyer app with company details and KYC documents. New applications arrive here for verification, and you can approve or reject them. Admin-provisioned accounts are also managed here.
                     </p>
                   </div>
 
@@ -2020,9 +2152,11 @@ export default function AdminDashboardPage() {
                                 <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                                   user.status === 'ACTIVE'
                                     ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                    : user.status === 'PENDING_APPROVAL'
+                                    ? 'bg-amber-100 text-amber-800 border border-amber-300'
                                     : 'bg-red-100 text-red-800 border border-red-300'
                                 }`}>
-                                  <span className={`w-1.5 h-1.5 rounded-full ${user.status === 'ACTIVE' ? 'bg-emerald-600' : 'bg-red-600'}`} />
+                                  <span className={`w-1.5 h-1.5 rounded-full ${user.status === 'ACTIVE' ? 'bg-emerald-600' : user.status === 'PENDING_APPROVAL' ? 'bg-amber-600' : 'bg-red-600'}`} />
                                   {user.status}
                                 </span>
                               </td>
@@ -2362,6 +2496,232 @@ export default function AdminDashboardPage() {
             </div>
           )}
 
+          {/* TAB: Self-Registered Buyer Applications (KYC Verification Queue) */}
+          {activeTab === 'buyer-applications' && (() => {
+            const pendingCount = buyerApplications.filter((a) => a.verificationStatus === 'PENDING' || a.status === 'PENDING_APPROVAL').length;
+            const approvedCount = buyerApplications.filter((a) => a.status === 'ACTIVE').length;
+            const rejectedCount = buyerApplications.filter((a) => a.verificationStatus === 'REJECTED' || a.status === 'REJECTED').length;
+            const filteredApps = buyerApplications.filter((a) => {
+              if (buyerAppFilter === 'ALL') return true;
+              if (buyerAppFilter === 'PENDING') return a.verificationStatus === 'PENDING' || a.status === 'PENDING_APPROVAL';
+              if (buyerAppFilter === 'APPROVED') return a.status === 'ACTIVE';
+              if (buyerAppFilter === 'REJECTED') return a.verificationStatus === 'REJECTED' || a.status === 'REJECTED';
+              return true;
+            });
+            return (
+              <div className="space-y-6">
+                <div className="bg-white rounded-2xl border border-[#0b3a40]/10 p-6 sm:p-8 shadow-sm">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-gray-100">
+                    <div className="space-y-1">
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-800 text-[10px] font-bold uppercase tracking-wider font-headline">
+                        <ShieldCheck className="w-3 h-3" />
+                        Buyer Self-Registration &amp; KYC
+                      </div>
+                      <h3 className="text-lg font-bold font-headline uppercase text-[#0b3a40]">
+                        Buyer Applications ({buyerApplications.length})
+                      </h3>
+                      <p className="text-xs text-gray-500 max-w-2xl">
+                        Company details and KYC documents submitted from the Anvi Buyer app. Check the documents, then press Approve to authorize the buyer. The buyer app then shows the green Successfully Authorized screen and opens the home page.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={loadBuyerApplications}
+                      disabled={isSyncingBuyerApps}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0b3a40] hover:bg-[#134e4a] text-[#c9a46b] text-xs font-bold font-headline uppercase transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${isSyncingBuyerApps ? 'animate-spin' : ''}`} />
+                      <span>{isSyncingBuyerApps ? 'Syncing...' : 'Sync Applications'}</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-6">
+                    <button type="button" onClick={() => setBuyerAppFilter('ALL')} className={`p-4 rounded-xl border text-left cursor-pointer ${buyerAppFilter === 'ALL' ? 'bg-[#0b3a40] text-white border-[#0b3a40]' : 'bg-gray-50 border-gray-200'}`}>
+                      <div className="text-[10px] font-bold uppercase tracking-wider opacity-80">All Applications</div>
+                      <div className="text-2xl font-black mt-1">{buyerApplications.length}</div>
+                    </button>
+                    <button type="button" onClick={() => setBuyerAppFilter('PENDING')} className={`p-4 rounded-xl border text-left cursor-pointer ${buyerAppFilter === 'PENDING' ? 'bg-amber-600 text-white border-amber-600' : 'bg-amber-50 border-amber-200'}`}>
+                      <div className="text-[10px] font-bold uppercase tracking-wider opacity-80">Pending Approval</div>
+                      <div className="text-2xl font-black mt-1">{pendingCount}</div>
+                    </button>
+                    <button type="button" onClick={() => setBuyerAppFilter('APPROVED')} className={`p-4 rounded-xl border text-left cursor-pointer ${buyerAppFilter === 'APPROVED' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-emerald-50 border-emerald-200'}`}>
+                      <div className="text-[10px] font-bold uppercase tracking-wider opacity-80">Approved</div>
+                      <div className="text-2xl font-black mt-1">{approvedCount}</div>
+                    </button>
+                    <button type="button" onClick={() => setBuyerAppFilter('REJECTED')} className={`p-4 rounded-xl border text-left cursor-pointer ${buyerAppFilter === 'REJECTED' ? 'bg-red-700 text-white border-red-700' : 'bg-red-50 border-red-200'}`}>
+                      <div className="text-[10px] font-bold uppercase tracking-wider opacity-80">Rejected</div>
+                      <div className="text-2xl font-black mt-1">{rejectedCount}</div>
+                    </button>
+                  </div>
+                </div>
+
+                {filteredApps.length === 0 ? (
+                  <div className="text-center py-16 bg-white rounded-2xl border border-gray-200 p-8 space-y-2">
+                    <ShieldCheck className="w-12 h-12 text-gray-300 mx-auto" />
+                    <h4 className="text-base font-bold text-gray-700">No buyer applications in this filter</h4>
+                    <p className="text-xs text-gray-500">When a buyer submits the Create Buyer Account form in the Buyer app, the application appears here with all details and documents.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {filteredApps.map((app) => {
+                      const isPending = app.verificationStatus === 'PENDING' || app.status === 'PENDING_APPROVAL';
+                      const isApproved = app.status === 'ACTIVE';
+                      const isRejected = app.verificationStatus === 'REJECTED' || app.status === 'REJECTED';
+                      const isExpanded = expandedBuyerAppId === app.id;
+                      const docs = app.documents || {};
+                      const docKeys = Object.keys(docs).filter((k) => docs[k]);
+                      const isBusy = buyerAppBusyId === app.id;
+                      return (
+                        <div key={app.id} className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+                          <div className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                            <button type="button" onClick={() => setExpandedBuyerAppId(isExpanded ? null : app.id)} className="text-left flex-1 cursor-pointer">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h4 className="text-base font-bold text-[#0b3a40] font-headline">{app.companyName}</h4>
+                                <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
+                                  isApproved
+                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                    : isRejected
+                                    ? 'bg-red-100 text-red-800 border-red-300'
+                                    : 'bg-amber-100 text-amber-800 border-amber-300'
+                                }`}>
+                                  {isApproved ? 'APPROVED' : isRejected ? 'REJECTED' : 'PENDING APPROVAL'}
+                                </span>
+                                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-blue-100 text-blue-800 border border-blue-200">
+                                  {app.registrationSource === 'SELF' ? 'SELF REGISTERED' : 'ADMIN CREATED'}
+                                </span>
+                              </div>
+                              <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-1 text-xs text-gray-600">
+                                <span><strong className="text-gray-800">User ID:</strong> <span className="font-mono text-orange-700">{app.userId}</span></span>
+                                <span><strong className="text-gray-800">Contact:</strong> {app.contactName} · {app.phone}</span>
+                                <span><strong className="text-gray-800">Email:</strong> {app.email}</span>
+                                <span><strong className="text-gray-800">Country:</strong> {app.country || '—'}</span>
+                                <span><strong className="text-gray-800">Destination Port:</strong> {app.destinationPort || '—'}</span>
+                                <span><strong className="text-gray-800">Submitted:</strong> {app.createdAt ? new Date(app.createdAt).toLocaleString() : '—'}</span>
+                              </div>
+                              <div className="mt-2 text-[11px] text-gray-500">
+                                KYC documents uploaded: <strong className="text-gray-700">{docKeys.length}</strong> · {isExpanded ? 'Tap to hide details' : 'Tap to view full details & documents'}
+                              </div>
+                            </button>
+
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setExpandedBuyerAppId(isExpanded ? null : app.id)}
+                                className="px-3 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold transition-colors cursor-pointer"
+                              >
+                                {isExpanded ? 'Hide Details' : 'View Details & Docs'}
+                              </button>
+                              {!isApproved && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleApproveBuyerApplication(app)}
+                                  disabled={isBusy}
+                                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow disabled:opacity-50 cursor-pointer"
+                                >
+                                  <CheckCircle2 className="w-4 h-4" />
+                                  {isBusy ? 'Working...' : 'Approve'}
+                                </button>
+                              )}
+                              {!isRejected && !isApproved && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRejectBuyerApplication(app)}
+                                  disabled={isBusy}
+                                  className="px-3 py-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                                >
+                                  <XCircle className="w-4 h-4" />
+                                  Reject
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {isExpanded && (
+                            <div className="border-t border-gray-100 bg-gray-50/70 p-5 sm:p-6 space-y-5">
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                                <div className="p-3 bg-white rounded-xl border border-gray-200"><span className="text-gray-500">Company Name</span><div className="font-bold text-gray-900 mt-0.5">{app.companyName}</div></div>
+                                <div className="p-3 bg-white rounded-xl border border-gray-200"><span className="text-gray-500">Contact Person</span><div className="font-bold text-gray-900 mt-0.5">{app.contactName || '—'}</div></div>
+                                <div className="p-3 bg-white rounded-xl border border-gray-200"><span className="text-gray-500">Email</span><div className="font-bold text-gray-900 mt-0.5">{app.email || '—'}</div></div>
+                                <div className="p-3 bg-white rounded-xl border border-gray-200"><span className="text-gray-500">Phone</span><div className="font-bold text-gray-900 mt-0.5">{app.phone || '—'}</div></div>
+                                <div className="p-3 bg-white rounded-xl border border-gray-200"><span className="text-gray-500">Country</span><div className="font-bold text-gray-900 mt-0.5">{app.country || '—'}</div></div>
+                                <div className="p-3 bg-white rounded-xl border border-gray-200"><span className="text-gray-500">Destination Port</span><div className="font-bold text-gray-900 mt-0.5">{app.destinationPort || '—'}</div></div>
+                                <div className="p-3 bg-white rounded-xl border border-gray-200"><span className="text-gray-500">User ID</span><div className="font-bold text-gray-900 mt-0.5 font-mono">{app.userId}</div></div>
+                                <div className="p-3 bg-white rounded-xl border border-gray-200"><span className="text-gray-500">Approved At</span><div className="font-bold text-gray-900 mt-0.5">{app.approvedAt ? new Date(app.approvedAt).toLocaleString() : '—'}</div></div>
+                                {app.verificationReason && (
+                                  <div className="p-3 bg-red-50 rounded-xl border border-red-200 md:col-span-2"><span className="text-red-600">Rejection Reason</span><div className="font-bold text-red-800 mt-0.5">{app.verificationReason}</div></div>
+                                )}
+                              </div>
+
+                              <div>
+                                <h5 className="text-[11px] font-bold uppercase tracking-wider text-[#0b3a40] font-headline mb-2">
+                                  Submitted KYC Documents ({docKeys.length})
+                                </h5>
+                                {docKeys.length === 0 ? (
+                                  <div className="text-xs text-gray-500 bg-white rounded-xl border border-gray-200 p-4">No documents uploaded.</div>
+                                ) : (
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    {docKeys.map((k) => {
+                                      const doc = docs[k];
+                                      const url = doc.url?.startsWith('http') ? doc.url : `${serverOrigin}${doc.url || ''}`;
+                                      return (
+                                        <a
+                                          key={doc.id || k}
+                                          href={url}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="flex items-center justify-between gap-3 p-3 bg-white rounded-xl border border-gray-200 hover:border-[#0b3a40] transition-colors"
+                                        >
+                                          <div className="min-w-0">
+                                            <div className="text-xs font-bold text-gray-900 truncate">{doc.label || k}</div>
+                                            <div className="text-[10px] text-gray-500 truncate mt-0.5">
+                                              {doc.fileName || 'Document'} · {Math.max(1, Math.round((doc.size || 0) / 1024))} KB
+                                              {doc.uploadedAt ? ` · ${new Date(doc.uploadedAt).toLocaleString()}` : ''}
+                                            </div>
+                                          </div>
+                                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#0b3a40] bg-gray-100 px-2 py-1 rounded-lg shrink-0">
+                                            <ExternalLink className="w-3 h-3" />
+                                            Open
+                                          </span>
+                                        </a>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+
+                              {isPending && (
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleApproveBuyerApplication(app)}
+                                    disabled={isBusy}
+                                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow disabled:opacity-50 cursor-pointer"
+                                  >
+                                    <CheckCircle2 className="w-4 h-4" />
+                                    {isBusy ? 'Working...' : 'Approve Account & Authorize Buyer'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRejectBuyerApplication(app)}
+                                    disabled={isBusy}
+                                    className="px-4 py-2.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                                  >
+                                    <XCircle className="w-4 h-4" />
+                                    Reject
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {/* TAB: Mobile App Live Orders & RFQ Management */}
           {activeTab === 'mobile-orders' && (
             <div className="space-y-6">
@@ -2571,6 +2931,16 @@ export default function AdminDashboardPage() {
                                       Confirm Order
                                     </button>
                                   )}
+                                  <select
+                                    value={typeof order.stageIndex === 'number' ? order.stageIndex : 0}
+                                    onChange={(e) => handleUpdateTrackingStage(order.id || order.orderId, Number(e.target.value))}
+                                    className="px-2 py-1 rounded bg-gray-100 text-[10px] font-bold text-gray-700 border border-gray-200 cursor-pointer"
+                                    title="Update tracking stage"
+                                  >
+                                    {TRACKING_STAGES.map((s, idx) => (
+                                      <option key={idx} value={idx}>{idx + 1}. {s}</option>
+                                    ))}
+                                  </select>
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteOrder(order.id || order.orderId)}
