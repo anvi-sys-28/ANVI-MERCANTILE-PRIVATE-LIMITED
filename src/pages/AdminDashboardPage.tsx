@@ -888,7 +888,7 @@ export default function AdminDashboardPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  className="w-full px-3 py-2.5 text-sm rounded-xl border border-gray-200 focus:border-[#0f5c66] focus:outline-none"
+                  className="w-full px-3 py-2.5 text-sm rounded-xl border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-white focus:border-[#0f5c66] focus:outline-none"
                 />
               </div>
 
@@ -901,7 +901,7 @@ export default function AdminDashboardPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="w-full px-3 py-2.5 text-sm rounded-xl border border-gray-200 focus:border-[#0f5c66] focus:outline-none"
+                  className="w-full px-3 py-2.5 text-sm rounded-xl border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-white focus:border-[#0f5c66] focus:outline-none"
                 />
               </div>
 
