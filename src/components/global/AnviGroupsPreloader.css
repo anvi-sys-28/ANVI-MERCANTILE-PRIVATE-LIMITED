@@ -29,6 +29,8 @@ body.anvi-preloader-active {
   overflow: hidden;
   user-select: none;
   background-color: #6b1c03;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 /* 7 Vertical Panel Strips */
@@ -45,11 +47,14 @@ body.anvi-preloader-active {
 .anvi-preloader-panel {
   position: relative;
   height: 100%;
-  width: calc(100% / 7 + 1px);
+  /* Overlap by 1.5px to eliminate subpixel hairline gaps on high-DPI screens */
+  width: calc(100% / 7 + 1.5px);
   margin-right: -1px;
   background: linear-gradient(155deg, #6b1c03 0%, #b83808 30%, #d9480f 65%, #ff7a1a 95%);
   will-change: transform;
   overflow: hidden;
+  backface-visibility: hidden;
+  transform: translateZ(0);
 }
 
 /* Specular highlight streak inside each panel */
@@ -97,7 +102,7 @@ body.anvi-preloader-active {
   opacity: 0.035;
 }
 
-/* Center Brand Content Stack */
+/* Center Brand Content Stack - mobile first */
 .anvi-brand-stack {
   position: relative;
   z-index: 4;
@@ -106,17 +111,17 @@ body.anvi-preloader-active {
   align-items: center;
   justify-content: center;
   text-align: center;
-  max-width: 90vw;
-  padding: 24px;
+  width: 100%;
+  max-width: min(92vw, 560px);
+  padding: clamp(12px, 3vh, 24px) clamp(10px, 4vw, 24px);
   will-change: opacity, transform;
 }
 
 /* Brand Monogram SVG */
 .anvi-monogram-wrap {
-  width: 150px;
-  max-width: 38vw;
+  width: clamp(90px, 24vw, 150px);
   height: auto;
-  margin-bottom: 22px;
+  margin-bottom: clamp(14px, 2.5vh, 22px);
   filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.35));
 }
 
@@ -129,12 +134,13 @@ body.anvi-preloader-active {
 .anvi-monogram-path {
   fill: #ffffff;
   stroke: #ffffff;
-  stroke-width: 12px;
+  stroke-width: 3px;
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-dasharray: 100;
   stroke-dashoffset: 100;
   fill-opacity: 0;
+  fill-rule: evenodd;
   animation:
     anviDrawStroke 1.25s var(--anvi-ease-cinema) 0.4s forwards,
     anviFadeFill 0.75s ease-out 1.5s forwards;
@@ -161,9 +167,9 @@ body.anvi-preloader-active {
 /* Company Name "ANVI GROUPS" */
 .anvi-company-title {
   font-family: 'Playfair Display', 'Cormorant Garamond', Georgia, serif;
-  font-size: clamp(24px, 5.5vw, 42px);
+  font-size: clamp(20px, 5.2vw, 42px);
   font-weight: 700;
-  letter-spacing: 0.26em;
+  letter-spacing: clamp(0.18em, 0.26em, 0.28em);
   color: #ffffff;
   text-transform: uppercase;
   margin: 0;
@@ -183,15 +189,14 @@ body.anvi-preloader-active {
   100% {
     opacity: 1;
     transform: translateY(0);
-    letter-spacing: 0.26em;
+    letter-spacing: clamp(0.18em, 0.26em, 0.28em);
   }
 }
 
 /* Horizontal Divider Lines */
 .anvi-divider-line {
   height: 1px;
-  width: 280px;
-  max-width: 78vw;
+  width: clamp(200px, 72vw, 320px);
   background: linear-gradient(
     90deg,
     transparent 0%,
@@ -205,14 +210,14 @@ body.anvi-preloader-active {
 }
 
 .anvi-divider-top {
-  margin-top: 14px;
-  margin-bottom: 12px;
+  margin-top: clamp(10px, 1.8vh, 14px);
+  margin-bottom: clamp(8px, 1.5vh, 12px);
   animation: anviExpandLine 0.85s var(--anvi-ease-cinema) 2.2s forwards;
 }
 
 .anvi-divider-bottom {
-  margin-top: 12px;
-  margin-bottom: 24px;
+  margin-top: clamp(8px, 1.5vh, 12px);
+  margin-bottom: clamp(14px, 2.5vh, 24px);
   animation: anviExpandLine 0.85s var(--anvi-ease-cinema) 2.9s forwards;
 }
 
@@ -232,19 +237,21 @@ body.anvi-preloader-active {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: clamp(4px, 0.8vh, 6px);
+  width: 100%;
 }
 
 .anvi-sub-name {
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  font-size: clamp(9px, 2.2vw, 12px);
+  font-size: clamp(8.5px, 2.1vw, 12px);
   font-weight: 500;
   color: rgba(255, 255, 255, 0.85);
   text-transform: uppercase;
-  letter-spacing: 3.5px;
+  letter-spacing: clamp(1.8px, 0.75vw, 3.5px);
   margin: 0;
   opacity: 0;
   transform: translateY(8px);
+  white-space: nowrap;
 }
 
 .anvi-sub-1 {
@@ -269,19 +276,18 @@ body.anvi-preloader-active {
 /* Progress Counter Bar */
 .anvi-progress-section {
   position: absolute;
-  bottom: 40px;
+  bottom: clamp(24px, 5vh, 44px);
   left: 0;
   right: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   z-index: 5;
 }
 
 .anvi-progress-track {
-  width: 220px;
-  max-width: 65vw;
+  width: clamp(160px, 55vw, 240px);
   height: 1px;
   background-color: rgba(255, 255, 255, 0.2);
   position: relative;
@@ -301,7 +307,7 @@ body.anvi-preloader-active {
 
 .anvi-progress-counter {
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, monospace;
-  font-size: 11px;
+  font-size: clamp(10px, 2.5vw, 12px);
   font-weight: 500;
   color: rgba(255, 255, 255, 0.8);
   letter-spacing: 2px;

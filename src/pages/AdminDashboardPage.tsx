@@ -349,6 +349,28 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleDownloadBuyerApplicationPdf = async (app: any) => {
+    try {
+      const token = localStorage.getItem('access_token');
+      const res = await fetch(`${apiBase}/admin/buyer-applications/${encodeURIComponent(app.id)}/pdf`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include',
+      });
+      if (!res.ok) throw new Error('Download failed');
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Buyer_Application_${(app.companyName || 'buyer').replace(/[^a-zA-Z0-9._-]/g, '_')}_${app.id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      alert(err?.message || 'Could not download application PDF');
+    }
+  };
+
   const loadOrdersData = async () => {
     setIsSyncingOrders(true);
     try {
@@ -2687,6 +2709,17 @@ export default function AdminDashboardPage() {
                                     })}
                                   </div>
                                 )}
+                              </div>
+
+                              <div className="pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDownloadBuyerApplicationPdf(app)}
+                                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors shadow cursor-pointer"
+                                >
+                                  <Download className="w-4 h-4" />
+                                  Download Application PDF
+                                </button>
                               </div>
 
                               {isPending && (
