@@ -152,10 +152,17 @@ export default function AdminDashboardPage() {
   const apiBase = import.meta.env.VITE_API_URL || 'https://anvimerbackend-production-5218beeb.up.railway.app/api/v1';
   const serverOrigin = apiBase.replace(/\/api(\/v1)?\/?$/, '');
 
+  const whatsappHeaders = () => {
+    const token = localStorage.getItem('access_token');
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return headers;
+  };
+
   // WhatsApp auto-poll
   const checkWaStatus = async () => {
     try {
-      const res = await fetch(`${apiBase}/whatsapp/status`);
+      const res = await fetch(`${apiBase}/whatsapp/status`, { headers: whatsappHeaders() });
       if (res.ok) {
         const json = await res.json();
         setWaStatus(json.status || 'DISCONNECTED');
@@ -187,7 +194,7 @@ export default function AdminDashboardPage() {
     try {
       const res = await fetch(`${apiBase}/whatsapp/qr`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: whatsappHeaders(),
         body: JSON.stringify({ tenantId: 'default' }),
       });
       const data = await res.json();
@@ -210,7 +217,7 @@ export default function AdminDashboardPage() {
     try {
       await fetch(`${apiBase}/whatsapp/disconnect`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: whatsappHeaders(),
         body: JSON.stringify({ tenantId: 'default' }),
       });
       setWaStatus('DISCONNECTED');
@@ -228,7 +235,7 @@ export default function AdminDashboardPage() {
     try {
       const res = await fetch(`${apiBase}/whatsapp/test`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: whatsappHeaders(),
         body: JSON.stringify({ shift, phone: waRecipientPhone, tenantId: 'default' }),
       });
       const json = await res.json();
@@ -246,7 +253,7 @@ export default function AdminDashboardPage() {
     try {
       const res = await fetch(`${apiBase}/whatsapp/send-order-test`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: whatsappHeaders(),
         body: JSON.stringify({ phone: waRecipientPhone, tenantId: 'default' }),
       });
       const json = await res.json();

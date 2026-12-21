@@ -7,6 +7,9 @@ import { useScrolled } from '@/hooks/useScrolled';
 import { useCart } from '@/context/CartContext';
 import StrokeText from '@/components/ui/StrokeText';
 
+const BUYER_APK_URL = 'https://github.com/anvi-sys-28/ANVI-MERCANTILE-PRIVATE-LIMITED/releases/download/apps/RIVOO-Buyer.apk';
+const FARMER_APK_URL = 'https://github.com/anvi-sys-28/ANVI-MERCANTILE-PRIVATE-LIMITED/releases/download/apps/RIVOO-Farmer.apk';
+
 const overlayNavItems = [
   { number: '/01', label: 'Home', href: '/' },
   { number: '/02', label: 'Products', href: '/products' },
@@ -25,6 +28,7 @@ interface NavbarProps {
 export function Navbar({ isIntroActive = false }: NavbarProps) {
   const isScrolled = useScrolled(30);
   const [exploreMenuOpen, setExploreMenuOpen] = useState(false);
+  const [downloadOpen, setDownloadOpen] = useState(false);
   const location = useLocation();
   const { totalCount, openCart } = useCart();
 
@@ -33,6 +37,7 @@ export function Navbar({ isIntroActive = false }: NavbarProps) {
   // Close menu on route change
   useEffect(() => {
     setExploreMenuOpen(false);
+    setDownloadOpen(false);
   }, [location]);
 
   // Lock body scroll when overlay menu is open
@@ -222,6 +227,48 @@ export function Navbar({ isIntroActive = false }: NavbarProps) {
               >
                 Company
               </NavLink>
+              {/* Download App dropdown */}
+              <div
+                className="relative"
+                onMouseEnter={() => setDownloadOpen(true)}
+                onMouseLeave={() => setDownloadOpen(false)}
+              >
+                <button
+                  type="button"
+                  onClick={() => setDownloadOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1 text-xs sm:text-sm font-medium tracking-wide transition-colors cursor-pointer ${
+                    isProductsPage
+                      ? 'text-stone-800 hover:text-black font-semibold'
+                      : 'text-white/80 hover:text-white'
+                  }`}
+                  aria-haspopup="true"
+                  aria-expanded={downloadOpen}
+                >
+                  <span>Download App</span>
+                  <ChevronRight className={`w-3.5 h-3.5 transition-transform ${downloadOpen ? 'rotate-90' : ''}`} />
+                </button>
+                {downloadOpen && (
+                  <div className="absolute right-0 top-full mt-2 w-60 rounded-2xl bg-white shadow-2xl border border-slate-200 p-2 z-50">
+                    <p className="px-2.5 pt-1 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">Android APK</p>
+                    <a
+                      href={BUYER_APK_URL}
+                      download="RIVOO-Buyer.apk"
+                      className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 hover:bg-slate-100 transition-colors"
+                    >
+                      <span>RIVOO Buyer App</span>
+                      <span className="text-[10px] font-bold text-emerald-600">DOWNLOAD</span>
+                    </a>
+                    <a
+                      href={FARMER_APK_URL}
+                      download="RIVOO-Farmer.apk"
+                      className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 hover:bg-slate-100 transition-colors"
+                    >
+                      <span>RIVOO Farmer App</span>
+                      <span className="text-[10px] font-bold text-emerald-600">DOWNLOAD</span>
+                    </a>
+                  </div>
+                )}
+              </div>
             </nav>
 
             {/* Header Right Action Group: Cart Button + Get a Quote */}
@@ -358,6 +405,23 @@ export function Navbar({ isIntroActive = false }: NavbarProps) {
                         </span>
                       </NavLink>
                     ))}
+                  </div>
+
+                  <div className="pt-2 flex flex-wrap gap-3">
+                    <a
+                      href={BUYER_APK_URL}
+                      download="RIVOO-Buyer.apk"
+                      className="inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold font-headline text-xs uppercase tracking-wider px-5 py-3 rounded-full shadow-lg transition-transform hover:scale-105"
+                    >
+                      Download Buyer App (APK)
+                    </a>
+                    <a
+                      href={FARMER_APK_URL}
+                      download="RIVOO-Farmer.apk"
+                      className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white border border-white/25 font-extrabold font-headline text-xs uppercase tracking-wider px-5 py-3 rounded-full shadow-lg transition-transform hover:scale-105"
+                    >
+                      Download Farmer App (APK)
+                    </a>
                   </div>
 
                 </div>
